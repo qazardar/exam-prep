@@ -123,7 +123,6 @@ const TOPIC_LABEL = {
 };
 let testSize = 30;
 function timeForSize(n) { return n * 3 * 60; }
-const MAX_ATTEMPTS = 2;
 const STORAGE_KEY = 'osp_iq_sim_attempts_v1';
 let memAttempts = [];
 
@@ -223,35 +222,33 @@ function renderStart() {
   clearTimer();
   quiz = null;
   const attempts = getAttempts();
-  const avg = attempts.length ? (attempts.reduce((s,a)=>s+a.grade,0)/attempts.length) : null;
   setProgress('Готов к старту');
   content.innerHTML = '';
   const card = el('div', 'start-card');
   card.appendChild(el('h1', '', 'Контрольное тестирование по дисциплине «Информатика и основы структурного программирования»'));
-  card.appendChild(el('p', '', 'Тест содержит 30 вопросов. Время выполнения — 90 минут. Предоставляется две попытки, итоговая оценка рассчитывается как средняя по результатам двух попыток.'));
+  card.appendChild(el('p', '', 'Тест содержит 30 вопросов. Время выполнения — 90 минут. Количество попыток не ограничено.'));
   card.appendChild(el('p', 'bank-note', 'Вопросы выбираются случайно, варианты ответов перемешиваются. Вопросы идут по одному, вернуться к предыдущему нельзя.'));
 
   const attLine = el('div', 'attempt-line');
   if (attempts.length === 0) {
-    attLine.textContent = 'Попыток использовано: 0 из 2. Это будет попытка 1.';
-  } else if (attempts.length === 1) {
-    attLine.textContent = 'Попыток использовано: 1 из 2. Первая попытка: ' + attempts[0].score + ' из ' + attempts[0].total + ' (оценка ' + attempts[0].grade + '). Можно выполнить вторую попытку.';
+    attLine.textContent = 'Попыток выполнено: 0. Это будет попытка 1.';
   } else {
-    attLine.textContent = 'Обе попытки использованы. Средняя оценка: ' + avg.toFixed(2).replace('.', ',') + ' (' + gradeWord(avg) + ').';
+    const avg = attempts.reduce((s,a)=>s+a.grade,0)/attempts.length;
+    const best = Math.max.apply(null, attempts.map(a=>a.grade));
+    attLine.textContent = 'Попыток выполнено: ' + attempts.length + '. Лучшая оценка: ' + best + '. Средняя оценка: ' + avg.toFixed(2).replace('.', ',') + ' (' + gradeWord(avg) + ').';
   }
   card.appendChild(attLine);
 
   const actions = el('div', 'actions');
-  const startBtn = el('button', 'btn btn-primary', attempts.length >= MAX_ATTEMPTS ? 'Попытки исчерпаны' : 'Начать тест (попытка ' + (attempts.length + 1) + ' из 2)');
+  const startBtn = el('button', 'btn btn-primary', 'Начать тест (попытка ' + (attempts.length + 1) + ')');
   startBtn.type = 'button';
-  startBtn.disabled = attempts.length >= MAX_ATTEMPTS;
   startBtn.addEventListener('click', () => startQuiz());
   actions.appendChild(startBtn);
   if (attempts.length > 0) {
-    const resetBtn = el('button', 'btn', 'Сбросить попытки');
+    const resetBtn = el('button', 'btn', 'Сбросить статистику попыток');
     resetBtn.type = 'button';
     resetBtn.addEventListener('click', () => {
-      if (confirm('Сбросить результаты попыток и начать сеанс заново?')) {
+      if (confirm('Сбросить статистику попыток?')) {
         saveAttempts([]);
         renderStart();
       }
@@ -287,8 +284,6 @@ function updateTimerDisplay() {
   }
 }
 function startQuiz() {
-  const attempts = getAttempts();
-  if (attempts.length >= MAX_ATTEMPTS) return;
   quiz = buildQuiz();
   startTimer();
   renderQuestion();
@@ -375,7 +370,7 @@ function finishQuiz(timedOut) {
   content.innerHTML = '';
   const head = el('div', 'result-head', timedOut ? 'Время вышло — тест завершён' : 'Тест завершён');
   content.appendChild(head);
-  content.appendChild(el('div', 'score-line', 'Попытка ' + attempts.length + ' из ' + MAX_ATTEMPTS));
+  content.appendChild(el('div', 'score-line', 'Попытка ' + attempts.length));
   content.appendChild(el('div', 'score-line', 'Правильных ответов: ' + res.correct + ' из ' + res.total + ' (' + res.percent + '%)' + (res.unanswered ? ', без ответа: ' + res.unanswered : '')));
   const box = el('div', 'result-box ' + (res.grade >= 4 ? 'good' : res.grade === 3 ? 'warn' : ''));
   box.appendChild(el('div', '', 'Оценка за попытку:'));
@@ -383,12 +378,10 @@ function finishQuiz(timedOut) {
   box.appendChild(big);
   const note = el('div', 'bank-note', 'Оценка: 5 — отлично, 4 — хорошо, 3 — удовлетворительно, 2 — неудовлетворительно.');
   box.appendChild(note);
-  if (attempts.length === 1) {
-    box.appendChild(el('div', '', 'Это была первая попытка. Осталась одна попытка; итоговая оценка — среднее двух.'));
-  } else {
+  if (attempts.length > 1) {
     const avg = attempts.reduce((s,a) => s + a.grade, 0) / attempts.length;
     const avgText = avg.toFixed(2).replace('.', ',');
-    const finalLine = el('div', '', 'Итоговая оценка (среднее ' + attempts.length + ' попыток): ' + avgText + ' — ' + gradeWord(avg));
+    const finalLine = el('div', '', 'Средняя оценка за ' + attempts.length + ' попыток: ' + avgText + ' — ' + gradeWord(avg));
     finalLine.style.fontWeight = '700';
     finalLine.style.marginTop = '6px';
     box.appendChild(finalLine);
@@ -396,19 +389,10 @@ function finishQuiz(timedOut) {
   content.appendChild(box);
 
   const actions = el('div', 'actions');
-  if (attempts.length < MAX_ATTEMPTS) {
-    const nextBtn = el('button', 'btn btn-primary', 'Начать попытку ' + (attempts.length + 1) + ' из 2');
-    nextBtn.type = 'button';
-    nextBtn.addEventListener('click', () => { startQuiz(); });
-    actions.appendChild(nextBtn);
-  } else {
-    const againBtn = el('button', 'btn btn-primary', 'Сбросить попытки и начать заново');
-    againBtn.type = 'button';
-    againBtn.addEventListener('click', () => {
-      if (confirm('Сбросить использованные попытки и начать сеанс заново?')) { saveAttempts([]); renderStart(); }
-    });
-    actions.appendChild(againBtn);
-  }
+  const nextBtn = el('button', 'btn btn-primary', 'Пройти ещё раз (попытка ' + (attempts.length + 1) + ')');
+  nextBtn.type = 'button';
+  nextBtn.addEventListener('click', () => { startQuiz(); });
+  actions.appendChild(nextBtn);
   const menuBtn = el('button', 'btn', 'На главный экран');
   menuBtn.type = 'button';
   menuBtn.addEventListener('click', () => renderStart());
